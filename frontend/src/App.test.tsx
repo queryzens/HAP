@@ -1,0 +1,40 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import App from "./App";
+
+describe("HAP Dashboard App", () => {
+  it("renders all 10 navigation sections and overview metrics", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (url.includes("/reports/overview")) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                active_requisitions: 2,
+                active_applications: 5,
+                active_sla_timers: 3,
+                breached_sla_timers: 1,
+                completed_sla_timers: 4,
+                sla_compliance_rate: 80.0,
+                notifications_attempted: 2,
+                notifications_delivered: 1,
+                notifications_replied: 0,
+                pending_appeals: 0,
+                requisition_bottlenecks: [],
+              }),
+              { status: 200 }
+            )
+          );
+        }
+        return Promise.resolve(new Response(JSON.stringify([]), { status: 200 }));
+      })
+    );
+
+    render(<App />);
+    expect(screen.getByText("HAP Dashboard")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "1. Overview" })).toBeInTheDocument();
+    expect(screen.getByText("10. Audit Logs")).toBeInTheDocument();
+    expect(await screen.findByText("80%")).toBeInTheDocument();
+  });
+});

@@ -15,6 +15,7 @@ from app.modules.integrations.router import (
     webhook_router as integrations_webhook_router,
 )
 from app.modules.notifications.router import router as notifications_router
+from app.modules.reports.router import router as reports_router
 from app.modules.sla.router import router as sla_router
 
 api_v1_router = APIRouter(
@@ -29,6 +30,7 @@ api_v1_router.include_router(sla_router)
 api_v1_router.include_router(accountability_router)
 api_v1_router.include_router(notifications_router)
 api_v1_router.include_router(integrations_config_router)
+api_v1_router.include_router(reports_router)
 api_v1_router.include_router(audit_router)
 
 # Public webhook endpoints verified via provider-specific signatures/tokens

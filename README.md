@@ -36,7 +36,7 @@ We are **not** building another ATS. HAP is an accountability layer that integra
 - [x] **Phase 2**: Accountability Engine (Scoring rules, evidence ledger, appeals)
 - [x] **Phase 3**: Automation (Celery workers, SLA breach sweeps, email notifications, escalations)
 - [x] **Phase 4**: Integrations (Google Calendar, Microsoft Outlook, ATS connectors)
-- [ ] **Phase 5**: React Dashboard (Leadership & Admin UI)
+- [x] **Phase 5**: React Dashboard (Leadership & Admin UI)
 - [ ] **Phase 6**: Open-Source Release (Docker Compose, full docs, contributor guide)
 
 ## Branching & Workflow
