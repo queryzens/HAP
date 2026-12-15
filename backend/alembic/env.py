@@ -23,6 +23,7 @@ from app.modules.hiring.models import (  # noqa: F401
     Requisition,
 )
 from app.modules.identity.models import Stakeholder  # noqa: F401
+from app.modules.integrations.models import IntegrationConfig  # noqa: F401
 from app.modules.notifications.models import NotificationLog  # noqa: F401
 from app.modules.sla.models import SLAPolicy, SLATimer  # noqa: F401
 
