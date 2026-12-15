@@ -9,8 +9,17 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import ConflictError, NotFoundError
+from app.modules.accountability.models import IncidentType, SubjectGroup
+from app.modules.accountability.service import record_incident
 from app.modules.audit.models import AuditActorType
 from app.modules.audit.service import record_action
+from app.modules.hiring.models import Application, Candidate, Requisition
+from app.modules.identity.models import Stakeholder
+from app.modules.notifications.models import RecipientType
+from app.modules.notifications.service import (
+    send_neutral_candidate_delay_update,
+    send_notification,
+)
 from app.modules.sla.models import (
     SLAActivityType,
     SLAEntityType,
@@ -213,3 +222,145 @@ def resume_timer(db: Session, timer_id: uuid.UUID, resumed_at: datetime | None =
         },
     )
     return timer
+
+
+def sweep_sla_timers(
+    db: Session,
+    *,
+    now: datetime | None = None,
+    reminder_window_minutes: int = 240,
+) -> dict[str, int]:
+    """Process overdue SLA breaches and send upcoming SLA reminders."""
+    current = _ensure_utc(now or datetime.now(UTC))
+    breached_count = 0
+    reminded_count = 0
+    notifications_attempted = 0
+
+    active_timers = list(
+        db.execute(select(SLATimer).where(SLATimer.status == SLATimerStatus.ACTIVE)).scalars().all()
+    )
+
+    for timer in active_timers:
+        due_utc = _ensure_utc(timer.due_at)
+        policy = db.get(SLAPolicy, timer.policy_id)
+        stakeholder = (
+            db.get(Stakeholder, timer.responsible_stakeholder_id)
+            if timer.responsible_stakeholder_id
+            else None
+        )
+
+        # 1. Process SLA breach
+        if due_utc < current:
+            timer.status = SLATimerStatus.BREACHED
+            timer.breached_at = current
+            breached_count += 1
+
+            record_action(
+                db,
+                actor_type=AuditActorType.SYSTEM,
+                actor_id=None,
+                action="sla.timer_breached",
+                entity_type="sla_timer",
+                entity_id=timer.id,
+                evidence={
+                    "due_at": due_utc.isoformat(),
+                    "breached_at": current.isoformat(),
+                    "activity_type": policy.activity_type.value if policy else None,
+                },
+            )
+
+            # Trigger accountability rule if applicable (deduplicated by sla_timer_id)
+            if stakeholder and policy:
+                if policy.activity_type == SLAActivityType.INTERVIEW_FEEDBACK:
+                    record_incident(
+                        db,
+                        subject_group=SubjectGroup.INTERVIEWER,
+                        subject_id=stakeholder.id,
+                        incident_type=IncidentType.INTERVIEW_FEEDBACK_LATE,
+                        incident_key=f"sla_timer:{timer.id}",
+                        evidence={"sla_timer_id": str(timer.id), "due_at": due_utc.isoformat()},
+                        sla_timer_id=timer.id,
+                    )
+                elif policy.activity_type == SLAActivityType.CANDIDATE_STATUS_UPDATE:
+                    record_incident(
+                        db,
+                        subject_group=SubjectGroup.RECRUITER,
+                        subject_id=stakeholder.id,
+                        incident_type=IncidentType.STATUS_UPDATE_OVERDUE,
+                        incident_key=f"sla_timer:{timer.id}",
+                        evidence={"sla_timer_id": str(timer.id), "due_at": due_utc.isoformat()},
+                        sla_timer_id=timer.id,
+                    )
+
+            # Notify responsible stakeholder of breach
+            if stakeholder:
+                send_notification(
+                    db,
+                    recipient_type=RecipientType.STAKEHOLDER,
+                    recipient_id=stakeholder.id,
+                    recipient_email=stakeholder.email,
+                    template_key="sla_breach_escalation",
+                    subject=f"SLA Breach: {policy.name if policy else 'Action Required'}",
+                    body=(
+                        f"Hi {stakeholder.full_name},\n\n"
+                        f"An SLA deadline ({policy.name if policy else timer.id}) "
+                        f"was breached at {current.isoformat()}. Please take action promptly.\n"
+                    ),
+                    entity_type=timer.entity_type.value,
+                    entity_id=timer.entity_id,
+                    sla_timer_id=timer.id,
+                )
+                notifications_attempted += 1
+
+            # Send neutral delay update to candidate if status update is overdue
+            if (
+                policy
+                and policy.activity_type == SLAActivityType.CANDIDATE_STATUS_UPDATE
+                and timer.entity_type == SLAEntityType.APPLICATION
+            ):
+                app_record = db.get(Application, timer.entity_id)
+                if app_record:
+                    candidate = db.get(Candidate, app_record.candidate_id)
+                    req = db.get(Requisition, app_record.requisition_id)
+                    if candidate and candidate.email:
+                        send_neutral_candidate_delay_update(
+                            db,
+                            candidate_id=candidate.id,
+                            candidate_email=candidate.email,
+                            candidate_name=candidate.full_name,
+                            requisition_title=req.title if req else "the open role",
+                            application_id=app_record.id,
+                            sla_timer_id=timer.id,
+                        )
+                        notifications_attempted += 1
+
+        # 2. Process upcoming reminder
+        elif timer.reminder_sent_at is None and due_utc <= current + timedelta(
+            minutes=reminder_window_minutes
+        ):
+            timer.reminder_sent_at = current
+            reminded_count += 1
+            if stakeholder:
+                send_notification(
+                    db,
+                    recipient_type=RecipientType.STAKEHOLDER,
+                    recipient_id=stakeholder.id,
+                    recipient_email=stakeholder.email,
+                    template_key="sla_upcoming_reminder",
+                    subject=f"Reminder: {policy.name if policy else 'SLA'} due soon",
+                    body=(
+                        f"Hi {stakeholder.full_name},\n\n"
+                        f"Your pending action ({policy.name if policy else timer.id}) "
+                        f"is due at {due_utc.isoformat()}.\n"
+                    ),
+                    entity_type=timer.entity_type.value,
+                    entity_id=timer.entity_id,
+                    sla_timer_id=timer.id,
+                )
+                notifications_attempted += 1
+
+    return {
+        "breached_count": breached_count,
+        "reminded_count": reminded_count,
+        "notifications_attempted": notifications_attempted,
+    }
