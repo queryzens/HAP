@@ -32,26 +32,39 @@ We are **not** building another ATS. HAP is an accountability layer that integra
 ## Roadmap
 
 - [x] **Phase 0**: Architecture & MVP Design, PostgreSQL setup, GitHub & CI/CD setup
-- [ ] **Phase 1**: MVP Foundation (FastAPI, DB models, Event Ingestion API, Basic SLA Engine, Audit Log)
-- [ ] **Phase 2**: Accountability Engine (Scoring rules, evidence ledger, appeals)
-- [ ] **Phase 3**: Automation (Celery workers, SLA breach sweeps, email notifications, escalations)
-- [ ] **Phase 4**: Integrations (Google Calendar, Microsoft Outlook, ATS connectors)
-- [ ] **Phase 5**: React Dashboard (Leadership & Admin UI)
-- [ ] **Phase 6**: Open-Source Release (Docker Compose, full docs, contributor guide)
+- [x] **Phase 1**: MVP Foundation (FastAPI, DB models, Event Ingestion API, Basic SLA Engine, Audit Log)
+- [x] **Phase 2**: Accountability Engine (Scoring rules, evidence ledger, appeals)
+- [x] **Phase 3**: Automation (Celery workers, SLA breach sweeps, email notifications, escalations)
+- [x] **Phase 4**: Integrations (Google Calendar, Microsoft Outlook, ATS connectors)
+- [x] **Phase 5**: React Dashboard (Leadership & Admin UI)
+- [x] **Phase 6**: Open-Source Release (Docker Compose, full docs, contributor guide)
 
-## Branching & Workflow
+## Quick Start (Docker Compose)
+
+1. Copy `.env.example` to `.env` and adjust any credentials:
+   ```bash
+   cp .env.example .env
+   ```
+2. Start PostgreSQL, Redis, FastAPI backend, Celery worker, and React dashboard:
+   ```bash
+   docker compose up --build
+   ```
+3. Access the services:
+   - **Dashboard**: http://localhost:3000
+   - **API & Swagger Docs**: http://localhost:8000/docs
+
+## Branching & Contributing
 
 - `master`: Production-ready releases
 - `develop`: Integration branch for completed features
 - `feature/*`: Short-lived feature branches branched from `develop` and merged back via Pull Request (auto-deleted upon merge)
 
-## Local Setup (Early Stage)
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md) for guidelines.
 
-1. Copy `.env.example` to `.env` and configure your PostgreSQL connection:
-   ```bash
-   cp .env.example .env
-   ```
-2. Ensure PostgreSQL is running and the target database (`HAP_DEV`) exists.
+## Local Development & Production Deployment
+
+- **Local Setup & Postman Testing**: See **[docs/local-testing.md](docs/local-testing.md)**.
+- **Production Deployment**: See **[docs/deployment.md](docs/deployment.md)**.
 
 ---
 

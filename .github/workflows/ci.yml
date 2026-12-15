@@ -38,6 +38,20 @@ jobs:
   backend-ci:
     name: Backend Lint & Tests
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: hap_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -73,11 +87,47 @@ jobs:
           ruff check .
           ruff format --check .
 
-      - name: Run pytest
+      - name: Run pytest with coverage gate (PostgreSQL)
         if: steps.check_backend.outputs.exists == 'true'
         working-directory: backend
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg://postgres:ci_password@localhost:5432/hap_test
+          DATABASE_URL_OVERRIDE: postgresql+psycopg://postgres:ci_password@localhost:5432/hap_test
         run: |
-          pytest
+          alembic upgrade head
+          pytest --cov=app --cov-report=term-missing --cov-fail-under=80
+
+  require-tests:
+    name: Require Tests on Feature PRs
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify test files are included when app code changes
+        run: |
+          CHANGED_FILES=$(git diff --name-only "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}")
+          echo "Changed files:"
+          echo "$CHANGED_FILES"
+
+          BACKEND_CODE_CHANGED=$(echo "$CHANGED_FILES" | grep -E '^backend/app/.*\.py$' | grep -v '__init__\.py$' || true)
+          BACKEND_TESTS_CHANGED=$(echo "$CHANGED_FILES" | grep -E '^backend/tests/.*\.py$' || true)
+
+          if [ -n "$BACKEND_CODE_CHANGED" ] && [ -z "$BACKEND_TESTS_CHANGED" ]; then
+            echo "ERROR: Backend source files changed without any updates to backend/tests/."
+            exit 1
+          fi
+
+          FRONTEND_CODE_CHANGED=$(echo "$CHANGED_FILES" | grep -E '^frontend/src/.*\.(ts|tsx|js|jsx)$' | grep -vE '\.(test|spec)\.' || true)
+          FRONTEND_TESTS_CHANGED=$(echo "$CHANGED_FILES" | grep -E '^frontend/.*\.(test|spec)\.(ts|tsx|js|jsx)$' || true)
+
+          if [ -n "$FRONTEND_CODE_CHANGED" ] && [ -z "$FRONTEND_TESTS_CHANGED" ]; then
+            echo "ERROR: Frontend source files changed without any test file updates."
+            exit 1
+          fi
 
   frontend-ci:
     name: Frontend Lint & Build
@@ -110,3 +160,4 @@ jobs:
           npm ci
           npm run lint
           npm run build
+          npm test
