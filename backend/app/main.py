@@ -1,0 +1,42 @@
+"""FastAPI application entrypoint."""
+
+from fastapi import Depends, FastAPI, HTTPException, status
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from app.api.v1.router import api_v1_router
+from app.core.config import get_settings
+from app.core.database import get_db
+from app.core.exceptions import register_exception_handlers
+
+
+def create_app() -> FastAPI:
+    """Create and configure the FastAPI application."""
+    settings = get_settings()
+    app = FastAPI(
+        title=settings.app_name,
+        version=settings.app_version,
+        description="Open-source, self-hosted, API-first Hiring Accountability Platform.",
+    )
+    register_exception_handlers(app)
+    app.include_router(api_v1_router)
+
+    @app.get("/health", tags=["system"])
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/ready", tags=["system"])
+    def ready(db: Session = Depends(get_db)) -> dict[str, str]:
+        try:
+            db.execute(text("SELECT 1"))
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Database is unavailable.",
+            ) from exc
+        return {"status": "ready"}
+
+    return app
+
+
+app = create_app()

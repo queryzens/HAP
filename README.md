@@ -32,7 +32,7 @@ We are **not** building another ATS. HAP is an accountability layer that integra
 ## Roadmap
 
 - [x] **Phase 0**: Architecture & MVP Design, PostgreSQL setup, GitHub & CI/CD setup
-- [ ] **Phase 1**: MVP Foundation (FastAPI, DB models, Event Ingestion API, Basic SLA Engine, Audit Log)
+- [x] **Phase 1**: MVP Foundation (FastAPI, DB models, Event Ingestion API, Basic SLA Engine, Audit Log)
 - [ ] **Phase 2**: Accountability Engine (Scoring rules, evidence ledger, appeals)
 - [ ] **Phase 3**: Automation (Celery workers, SLA breach sweeps, email notifications, escalations)
 - [ ] **Phase 4**: Integrations (Google Calendar, Microsoft Outlook, ATS connectors)
@@ -45,13 +45,28 @@ We are **not** building another ATS. HAP is an accountability layer that integra
 - `develop`: Integration branch for completed features
 - `feature/*`: Short-lived feature branches branched from `develop` and merged back via Pull Request (auto-deleted upon merge)
 
-## Local Setup (Early Stage)
+## Local Setup (Backend)
 
 1. Copy `.env.example` to `.env` and configure your PostgreSQL connection:
    ```bash
    cp .env.example .env
    ```
 2. Ensure PostgreSQL is running and the target database (`HAP_DEV`) exists.
+3. Install backend dependencies, run migrations, and start the API:
+   ```bash
+   cd backend
+   uv venv .venv
+   uv pip install --python .venv/bin/python -e ".[dev]"
+   .venv/bin/alembic upgrade head
+   .venv/bin/uvicorn app.main:app --reload
+   ```
+4. Run lint and tests:
+   ```bash
+   cd backend
+   .venv/bin/ruff check .
+   .venv/bin/ruff format --check .
+   .venv/bin/pytest
+   ```
 
 ---
 
