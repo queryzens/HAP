@@ -61,28 +61,77 @@ We are **not** building another ATS. HAP is an accountability layer that integra
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md) for guidelines.
 
-## Local Setup (Backend)
+## Local Setup & Step-by-Step Testing Guide
 
-1. Copy `.env.example` to `.env` and configure your PostgreSQL connection:
+### Prerequisites
+- **Python 3.11+** (with `uv` or `pip`)
+- **Node.js 20+** and `npm`
+- **PostgreSQL 16+** (running locally)
+- **Redis 7+** *(optional; only needed if running Celery background workers)*
+
+### 1. Configure Environment & Database
+1. Copy `.env.example` to `.env` and update your PostgreSQL credentials:
    ```bash
    cp .env.example .env
    ```
-2. Ensure PostgreSQL is running and the target database (`HAP_DEV`) exists.
-3. Install backend dependencies, run migrations, and start the API:
+2. Create the database in PostgreSQL if it does not exist:
    ```bash
-   cd backend
-   uv venv .venv
-   uv pip install --python .venv/bin/python -e ".[dev]"
-   .venv/bin/alembic upgrade head
-   .venv/bin/uvicorn app.main:app --reload
+   psql "postgresql://postgres:your_password@localhost:5432/postgres" -c 'CREATE DATABASE "HAP_DEV";'
    ```
-4. Run lint and tests:
-   ```bash
-   cd backend
-   .venv/bin/ruff check .
-   .venv/bin/ruff format --check .
-   .venv/bin/pytest
-   ```
+
+### 2. Start the Backend API
+```bash
+cd backend
+uv venv .venv
+uv pip install --python .venv/bin/python -e ".[dev]"
+.venv/bin/alembic upgrade head
+.venv/bin/uvicorn app.main:app --reload
+```
+- **Swagger / OpenAPI Docs**: http://127.0.0.1:8000/docs
+- **Readiness Check**: http://127.0.0.1:8000/ready (returns `{"status":"ready"}`)
+
+### 3. Start the Frontend Dashboard
+In a second terminal:
+```bash
+cd frontend
+npm install
+npm run dev
+```
+- **Dashboard UI**: http://localhost:5173
+
+### 4. End-to-End Local Testing Walkthrough
+1. **Configure SLA Policies** in the Dashboard (`http://localhost:5173` → **9. SLA Policies**):
+   - Add `Interview Feedback 48h` (`interview_feedback`, `2880` mins).
+   - Add `Status Update 7d` (`candidate_status_update`, `10080` mins).
+2. **Create Test Entities** in Swagger (`http://127.0.0.1:8000/docs`):
+   - `POST /api/v1/stakeholders` — create a `recruiter` and copy the returned `id`.
+   - `POST /api/v1/candidates` — create a candidate (`external_id: "cand-101"`, with `email`) and copy `id`.
+   - `POST /api/v1/requisitions` — create a requisition (`external_id: "req-101"`, `recruiter_id`) and copy `id`.
+   - `POST /api/v1/applications` — link the candidate and requisition (`external_id: "app-101"`, `owner_stakeholder_id`).
+3. **Create an Accountability Rule & Ingest an Event**:
+   - `POST /api/v1/accountability/rules` — e.g. `subject_group: "recruiter"`, `incident_type: "status_update_overdue"`, `points_delta: -10`.
+   - `POST /api/v1/events` — send `candidate.applied` with an older `occurred_at` (e.g. 20 days ago) to simulate an overdue SLA. Re-sending the same `external_event_id` returns `200 OK` with `"duplicate": true`.
+4. **Run SLA Sweep & Inspect Dashboard**:
+   - Click **Run SLA Sweep** in the Dashboard header (or `POST /api/v1/sla-timers/sweep`).
+   - Verify **SLA Violations**, **Recruiter Accountability** (`-10` points with evidence), **Candidate Communications** (neutral delay update + stakeholder escalation), and **Audit Logs** (hash-chained entries).
+5. **Test ATS Webhooks** *(Zoho Recruit / Workday / Greenhouse)*:
+   - `POST /api/v1/integrations/configs` — register `"zoho_recruit"` or `"workday"` with a `webhook_secret`.
+   - Send a `POST /api/v1/integrations/zoho_recruit/webhook` (with `X-Zoho-Webhook-Token`) or `POST /api/v1/integrations/workday/webhook` (with `X-Workday-Signature` or `X-HAP-Webhook-Token`) and watch the application stage update in **2. Active Pipelines**.
+
+### 5. Run Automated Tests & Linters
+```bash
+# Backend
+cd backend
+.venv/bin/ruff check .
+.venv/bin/ruff format --check .
+.venv/bin/pytest -v --cov=app --cov-fail-under=80
+
+# Frontend
+cd frontend
+npm run lint
+npm run build
+npm test
+```
 
 ---
 
