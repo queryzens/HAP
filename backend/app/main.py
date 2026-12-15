@@ -9,6 +9,7 @@ from app.api.v1.router import api_v1_router, public_v1_router
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.exceptions import register_exception_handlers
+from app.core.middleware import RateLimitMiddleware, RequestContextMiddleware
 
 
 def create_app() -> FastAPI:
@@ -20,13 +21,18 @@ def create_app() -> FastAPI:
         description="Open-source, self-hosted, API-first Hiring Accountability Platform.",
     )
     register_exception_handlers(app)
+
+    origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+        allow_origins=origins,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    app.add_middleware(RateLimitMiddleware)
+    app.add_middleware(RequestContextMiddleware)
+
     app.include_router(api_v1_router)
     app.include_router(public_v1_router)
 
