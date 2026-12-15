@@ -42,6 +42,9 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     const text = await res.text();
     throw new Error(text || `Request failed (${res.status})`);
   }
+  if (res.status === 204) {
+    return undefined as T;
+  }
   return res.json() as Promise<T>;
 }
 
@@ -145,6 +148,23 @@ export interface IntegrationConfig {
   last_synced_at: string | null;
 }
 
+export interface Appeal {
+  id: string;
+  entry_id: string;
+  submitted_by_id: string | null;
+  reason: string;
+  status: "pending" | "approved" | "rejected";
+  resolution_note: string | null;
+  created_at: string;
+}
+
+export interface Holiday {
+  id: string;
+  holiday_date: string;
+  name: string;
+  region: string;
+}
+
 export interface AuditLog {
   id: string;
   actor_type: string;
@@ -182,7 +202,33 @@ export const api = {
     request<AccountabilityEntry[]>(
       group ? `/api/v1/accountability/entries?subject_group=${group}` : "/api/v1/accountability/entries"
     ),
+  getAppeals: () => request<Appeal[]>("/api/v1/accountability/appeals"),
+  submitAppeal: (entry_id: string, reason: string) =>
+    request<Appeal>("/api/v1/accountability/appeals", {
+      method: "POST",
+      body: JSON.stringify({ entry_id, reason }),
+    }),
+  resolveAppeal: (appeal_id: string, decision: "approved" | "rejected", resolution_note: string) =>
+    request<Appeal>(`/api/v1/accountability/appeals/${appeal_id}/resolve`, {
+      method: "POST",
+      body: JSON.stringify({ decision, resolution_note }),
+    }),
   getNotifications: () => request<NotificationLog[]>("/api/v1/notifications"),
   getIntegrations: () => request<IntegrationConfig[]>("/api/v1/integrations/configs"),
+  createIntegration: (body: { provider: string; name: string; webhook_secret?: string }) =>
+    request<IntegrationConfig>("/api/v1/integrations/configs", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  toggleIntegration: (id: string, is_active: boolean) =>
+    request<IntegrationConfig>(`/api/v1/integrations/configs/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ is_active }),
+    }),
+  getHolidays: () => request<Holiday[]>("/api/v1/holidays"),
+  createHoliday: (body: { holiday_date: string; name: string; region: string }) =>
+    request<Holiday>("/api/v1/holidays", { method: "POST", body: JSON.stringify(body) }),
+  deleteHoliday: (id: string) =>
+    request<void>(`/api/v1/holidays/${id}`, { method: "DELETE" }),
   getAuditLogs: () => request<AuditLog[]>("/api/v1/audit-logs?limit=50"),
 };

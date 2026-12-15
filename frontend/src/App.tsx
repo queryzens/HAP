@@ -1,8 +1,10 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import {
   AccountabilityEntry,
+  Appeal,
   Application,
   AuditLog,
+  Holiday,
   IntegrationConfig,
   NotificationLog,
   OverviewReport,
@@ -55,6 +57,8 @@ export function App() {
   const [slaPolicies, setSlaPolicies] = useState<SLAPolicy[]>([]);
   const [recruiterEntries, setRecruiterEntries] = useState<AccountabilityEntry[]>([]);
   const [interviewerEntries, setInterviewerEntries] = useState<AccountabilityEntry[]>([]);
+  const [appeals, setAppeals] = useState<Appeal[]>([]);
+  const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [notifications, setNotifications] = useState<NotificationLog[]>([]);
   const [integrations, setIntegrations] = useState<IntegrationConfig[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
@@ -63,23 +67,45 @@ export function App() {
   const [policyActivity, setPolicyActivity] = useState("interview_feedback");
   const [policyMinutes, setPolicyMinutes] = useState(2880);
 
+  const [holidayDate, setHolidayDate] = useState("");
+  const [holidayName, setHolidayName] = useState("");
+  const [intProvider, setIntProvider] = useState("zoho_recruit");
+  const [intName, setIntName] = useState("");
+  const [intSecret, setIntSecret] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+
   const loadData = useCallback(async () => {
     setError(null);
     try {
-      const [ov, reqs, apps, stks, timers, policies, recEnt, intEnt, notifs, ints, audits] =
-        await Promise.all([
-          api.getOverview(),
-          api.getRequisitions(),
-          api.getApplications(),
-          api.getStakeholders(),
-          api.getSLATimers(),
-          api.getSLAPolicies(),
-          api.getAccountabilityEntries("recruiter"),
-          api.getAccountabilityEntries("interviewer"),
-          api.getNotifications(),
-          api.getIntegrations(),
-          api.getAuditLogs(),
-        ]);
+      const [
+        ov,
+        reqs,
+        apps,
+        stks,
+        timers,
+        policies,
+        recEnt,
+        intEnt,
+        appList,
+        holList,
+        notifs,
+        ints,
+        audits,
+      ] = await Promise.all([
+        api.getOverview(),
+        api.getRequisitions(),
+        api.getApplications(),
+        api.getStakeholders(),
+        api.getSLATimers(),
+        api.getSLAPolicies(),
+        api.getAccountabilityEntries("recruiter"),
+        api.getAccountabilityEntries("interviewer"),
+        api.getAppeals(),
+        api.getHolidays(),
+        api.getNotifications(),
+        api.getIntegrations(),
+        api.getAuditLogs(),
+      ]);
       setOverview(ov);
       setRequisitions(reqs);
       setApplications(apps);
@@ -88,6 +114,8 @@ export function App() {
       setSlaPolicies(policies);
       setRecruiterEntries(recEnt);
       setInterviewerEntries(intEnt);
+      setAppeals(appList);
+      setHolidays(holList);
       setNotifications(notifs);
       setIntegrations(ints);
       setAuditLogs(audits);
@@ -146,6 +174,67 @@ export function App() {
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to run SLA sweep");
+    }
+  }
+
+  async function handleResolveAppeal(appealId: string, decision: "approved" | "rejected") {
+    try {
+      await api.resolveAppeal(appealId, decision, `Resolved via dashboard (${decision})`);
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to resolve appeal");
+    }
+  }
+
+  async function handleCreateIntegration(e: FormEvent) {
+    e.preventDefault();
+    if (!intName.trim()) return;
+    try {
+      await api.createIntegration({
+        provider: intProvider,
+        name: intName.trim(),
+        webhook_secret: intSecret.trim() || undefined,
+      });
+      setIntName("");
+      setIntSecret("");
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to create integration");
+    }
+  }
+
+  async function handleToggleIntegration(cfg: IntegrationConfig) {
+    try {
+      await api.toggleIntegration(cfg.id, !cfg.is_active);
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update integration");
+    }
+  }
+
+  async function handleCreateHoliday(e: FormEvent) {
+    e.preventDefault();
+    if (!holidayDate || !holidayName.trim()) return;
+    try {
+      await api.createHoliday({
+        holiday_date: holidayDate,
+        name: holidayName.trim(),
+        region: "global",
+      });
+      setHolidayDate("");
+      setHolidayName("");
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to add holiday");
+    }
+  }
+
+  async function handleDeleteHoliday(id: string) {
+    try {
+      await api.deleteHoliday(id);
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete holiday");
     }
   }
 
@@ -272,35 +361,52 @@ export function App() {
         )}
 
         {section === "pipelines" && (
-          <table>
-            <thead>
-              <tr>
-                <th>Application</th>
-                <th>Stage</th>
-                <th>Status</th>
-                <th>Awaiting Party</th>
-                <th>Last Activity</th>
-              </tr>
-            </thead>
-            <tbody>
-              {applications.map((app) => (
-                <tr key={app.id}>
-                  <td>{app.external_id}</td>
-                  <td>{app.current_stage}</td>
-                  <td>
-                    <span className="badge ok">{app.status}</span>
-                  </td>
-                  <td>{app.awaiting_party}</td>
-                  <td>{new Date(app.last_activity_at).toLocaleString()}</td>
-                </tr>
-              ))}
-              {applications.length === 0 && (
+          <>
+            <div className="form-row">
+              <input
+                type="text"
+                placeholder="Filter by application ID or stage..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </div>
+            <table>
+              <thead>
                 <tr>
-                  <td colSpan={5}>No applications tracked yet.</td>
+                  <th>Application</th>
+                  <th>Stage</th>
+                  <th>Status</th>
+                  <th>Awaiting Party</th>
+                  <th>Last Activity</th>
                 </tr>
-              )}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {applications
+                  .filter(
+                    (a) =>
+                      !searchQuery.trim() ||
+                      a.external_id.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                      a.current_stage.toLowerCase().includes(searchQuery.toLowerCase())
+                  )
+                  .map((app) => (
+                    <tr key={app.id}>
+                      <td>{app.external_id}</td>
+                      <td>{app.current_stage}</td>
+                      <td>
+                        <span className="badge ok">{app.status}</span>
+                      </td>
+                      <td>{app.awaiting_party}</td>
+                      <td>{new Date(app.last_activity_at).toLocaleString()}</td>
+                    </tr>
+                  ))}
+                {applications.length === 0 && (
+                  <tr>
+                    <td colSpan={5}>No applications tracked yet.</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </>
         )}
 
         {section === "violations" && (
@@ -335,68 +441,90 @@ export function App() {
           </table>
         )}
 
-        {section === "recruiters" && (
-          <table>
-            <thead>
-              <tr>
-                <th>Recruiter</th>
-                <th>Incident</th>
-                <th>Points</th>
-                <th>Reversed</th>
-                <th>Date</th>
-              </tr>
-            </thead>
-            <tbody>
-              {recruiterEntries.map((e) => (
-                <tr key={e.id}>
-                  <td>
-                    {stakeholders.find((s) => s.id === e.subject_id)?.full_name ?? e.subject_id}
-                  </td>
-                  <td>{e.incident_key}</td>
-                  <td>{e.points_delta}</td>
-                  <td>{e.is_reversed ? "Yes" : "No"}</td>
-                  <td>{new Date(e.created_at).toLocaleString()}</td>
-                </tr>
-              ))}
-              {recruiterEntries.length === 0 && (
+        {(section === "recruiters" || section === "interviewers") && (
+          <>
+            <table>
+              <thead>
                 <tr>
-                  <td colSpan={5}>No recruiter accountability entries yet.</td>
+                  <th>{section === "recruiters" ? "Recruiter" : "Interviewer"}</th>
+                  <th>Incident</th>
+                  <th>Points</th>
+                  <th>Reversed</th>
+                  <th>Date</th>
                 </tr>
-              )}
-            </tbody>
-          </table>
-        )}
+              </thead>
+              <tbody>
+                {(section === "recruiters" ? recruiterEntries : interviewerEntries).map((e) => (
+                  <tr key={e.id}>
+                    <td>
+                      {stakeholders.find((s) => s.id === e.subject_id)?.full_name ?? e.subject_id}
+                    </td>
+                    <td>{e.incident_key}</td>
+                    <td>{e.points_delta}</td>
+                    <td>{e.is_reversed ? "Yes" : "No"}</td>
+                    <td>{new Date(e.created_at).toLocaleString()}</td>
+                  </tr>
+                ))}
+                {(section === "recruiters" ? recruiterEntries : interviewerEntries).length ===
+                  0 && (
+                  <tr>
+                    <td colSpan={5}>No accountability entries yet.</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
 
-        {section === "interviewers" && (
-          <table>
-            <thead>
-              <tr>
-                <th>Interviewer</th>
-                <th>Incident</th>
-                <th>Points</th>
-                <th>Reversed</th>
-                <th>Date</th>
-              </tr>
-            </thead>
-            <tbody>
-              {interviewerEntries.map((e) => (
-                <tr key={e.id}>
-                  <td>
-                    {stakeholders.find((s) => s.id === e.subject_id)?.full_name ?? e.subject_id}
-                  </td>
-                  <td>{e.incident_key}</td>
-                  <td>{e.points_delta}</td>
-                  <td>{e.is_reversed ? "Yes" : "No"}</td>
-                  <td>{new Date(e.created_at).toLocaleString()}</td>
-                </tr>
-              ))}
-              {interviewerEntries.length === 0 && (
+            <h3 style={{ marginTop: 24 }}>Appeals & Disputes</h3>
+            <table>
+              <thead>
                 <tr>
-                  <td colSpan={5}>No interviewer accountability entries yet.</td>
+                  <th>Entry ID</th>
+                  <th>Reason</th>
+                  <th>Status</th>
+                  <th>Action</th>
                 </tr>
-              )}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {appeals.map((a) => (
+                  <tr key={a.id}>
+                    <td>{a.entry_id.slice(0, 8)}</td>
+                    <td>{a.reason}</td>
+                    <td>
+                      <span className="badge">{a.status}</span>
+                    </td>
+                    <td>
+                      {a.status === "pending" ? (
+                        <div style={{ display: "flex", gap: 6 }}>
+                          <button
+                            type="button"
+                            className="btn"
+                            onClick={() => void handleResolveAppeal(a.id, "approved")}
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            className="btn"
+                            style={{ background: "#dc2626" }}
+                            onClick={() => void handleResolveAppeal(a.id, "rejected")}
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      ) : (
+                        (a.resolution_note ?? "-")
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                {appeals.length === 0 && (
+                  <tr>
+                    <td colSpan={4}>No appeals submitted.</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </>
         )}
 
         {section === "communications" && (
@@ -459,33 +587,70 @@ export function App() {
         )}
 
         {section === "integrations" && (
-          <table>
-            <thead>
-              <tr>
-                <th>Provider</th>
-                <th>Name</th>
-                <th>Active</th>
-                <th>Secret Configured</th>
-                <th>Last Synced</th>
-              </tr>
-            </thead>
-            <tbody>
-              {integrations.map((i) => (
-                <tr key={i.id}>
-                  <td>{i.provider}</td>
-                  <td>{i.name}</td>
-                  <td>{i.is_active ? "Yes" : "No"}</td>
-                  <td>{i.has_webhook_secret ? "Yes" : "No"}</td>
-                  <td>{i.last_synced_at ? new Date(i.last_synced_at).toLocaleString() : "-"}</td>
-                </tr>
-              ))}
-              {integrations.length === 0 && (
+          <>
+            <form className="form-row" onSubmit={(e) => void handleCreateIntegration(e)}>
+              <select value={intProvider} onChange={(e) => setIntProvider(e.target.value)}>
+                <option value="zoho_recruit">Zoho Recruit</option>
+                <option value="workday">Workday Recruiting</option>
+                <option value="greenhouse">Greenhouse</option>
+                <option value="google_calendar">Google Calendar</option>
+                <option value="microsoft_outlook">Microsoft Outlook</option>
+              </select>
+              <input
+                type="text"
+                placeholder="Display name"
+                value={intName}
+                onChange={(e) => setIntName(e.target.value)}
+                required
+              />
+              <input
+                type="password"
+                placeholder="Webhook secret (optional)"
+                value={intSecret}
+                onChange={(e) => setIntSecret(e.target.value)}
+              />
+              <button type="submit" className="btn">
+                Add Integration
+              </button>
+            </form>
+            <table>
+              <thead>
                 <tr>
-                  <td colSpan={5}>No integrations configured yet.</td>
+                  <th>Provider</th>
+                  <th>Name</th>
+                  <th>Active</th>
+                  <th>Secret Configured</th>
+                  <th>Last Synced</th>
+                  <th>Action</th>
                 </tr>
-              )}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {integrations.map((i) => (
+                  <tr key={i.id}>
+                    <td>{i.provider}</td>
+                    <td>{i.name}</td>
+                    <td>{i.is_active ? "Yes" : "No"}</td>
+                    <td>{i.has_webhook_secret ? "Yes" : "No"}</td>
+                    <td>{i.last_synced_at ? new Date(i.last_synced_at).toLocaleString() : "-"}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => void handleToggleIntegration(i)}
+                      >
+                        {i.is_active ? "Disable" : "Enable"}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {integrations.length === 0 && (
+                  <tr>
+                    <td colSpan={6}>No integrations configured yet.</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </>
         )}
 
         {section === "sla_policies" && (
@@ -541,6 +706,60 @@ export function App() {
                 {slaPolicies.length === 0 && (
                   <tr>
                     <td colSpan={5}>No SLA policies configured yet.</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+
+            <h3 style={{ marginTop: 24 }}>Company & Regional Holidays</h3>
+            <form className="form-row" onSubmit={(e) => void handleCreateHoliday(e)}>
+              <input
+                type="date"
+                value={holidayDate}
+                onChange={(e) => setHolidayDate(e.target.value)}
+                required
+              />
+              <input
+                type="text"
+                placeholder="Holiday name"
+                value={holidayName}
+                onChange={(e) => setHolidayName(e.target.value)}
+                required
+              />
+              <button type="submit" className="btn">
+                Add Holiday
+              </button>
+            </form>
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Name</th>
+                  <th>Region</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {holidays.map((h) => (
+                  <tr key={h.id}>
+                    <td>{h.holiday_date}</td>
+                    <td>{h.name}</td>
+                    <td>{h.region}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn"
+                        style={{ background: "#dc2626" }}
+                        onClick={() => void handleDeleteHoliday(h.id)}
+                      >
+                        Remove
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {holidays.length === 0 && (
+                  <tr>
+                    <td colSpan={4}>No holidays configured yet.</td>
                   </tr>
                 )}
               </tbody>
