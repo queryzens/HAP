@@ -73,11 +73,43 @@ jobs:
           ruff check .
           ruff format --check .
 
-      - name: Run pytest
+      - name: Run pytest with coverage gate
         if: steps.check_backend.outputs.exists == 'true'
         working-directory: backend
         run: |
-          pytest
+          pytest --cov=app --cov-report=term-missing --cov-fail-under=80
+
+  require-tests:
+    name: Require Tests on Feature PRs
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify test files are included when app code changes
+        run: |
+          CHANGED_FILES=$(git diff --name-only "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}")
+          echo "Changed files:"
+          echo "$CHANGED_FILES"
+
+          BACKEND_CODE_CHANGED=$(echo "$CHANGED_FILES" | grep -E '^backend/app/.*\.py$' | grep -v '__init__\.py$' || true)
+          BACKEND_TESTS_CHANGED=$(echo "$CHANGED_FILES" | grep -E '^backend/tests/.*\.py$' || true)
+
+          if [ -n "$BACKEND_CODE_CHANGED" ] && [ -z "$BACKEND_TESTS_CHANGED" ]; then
+            echo "ERROR: Backend source files changed without any updates to backend/tests/."
+            exit 1
+          fi
+
+          FRONTEND_CODE_CHANGED=$(echo "$CHANGED_FILES" | grep -E '^frontend/src/.*\.(ts|tsx|js|jsx)$' | grep -vE '\.(test|spec)\.' || true)
+          FRONTEND_TESTS_CHANGED=$(echo "$CHANGED_FILES" | grep -E '^frontend/.*\.(test|spec)\.(ts|tsx|js|jsx)$' || true)
+
+          if [ -n "$FRONTEND_CODE_CHANGED" ] && [ -z "$FRONTEND_TESTS_CHANGED" ]; then
+            echo "ERROR: Frontend source files changed without any test file updates."
+            exit 1
+          fi
 
   frontend-ci:
     name: Frontend Lint & Build
