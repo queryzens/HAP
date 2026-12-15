@@ -1,0 +1,145 @@
+const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
+
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    headers: { "Content-Type": "application/json", ...(options?.headers ?? {}) },
+    ...options,
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(text || `Request failed (${res.status})`);
+  }
+  return res.json() as Promise<T>;
+}
+
+export interface OverviewReport {
+  active_requisitions: number;
+  active_applications: number;
+  active_sla_timers: number;
+  breached_sla_timers: number;
+  completed_sla_timers: number;
+  sla_compliance_rate: number;
+  notifications_attempted: number;
+  notifications_delivered: number;
+  notifications_replied: number;
+  pending_appeals: number;
+  requisition_bottlenecks: {
+    requisition_id: string;
+    title: string;
+    active_applications: number;
+    breached_slas: number;
+  }[];
+}
+
+export interface Requisition {
+  id: string;
+  external_id: string;
+  title: string;
+  department: string | null;
+  status: string;
+}
+
+export interface Application {
+  id: string;
+  external_id: string;
+  candidate_id: string;
+  requisition_id: string;
+  current_stage: string;
+  status: string;
+  awaiting_party: string;
+  last_activity_at: string;
+}
+
+export interface Stakeholder {
+  id: string;
+  email: string;
+  full_name: string;
+  role: "admin" | "recruiter" | "hiring_manager" | "interviewer";
+  is_active: boolean;
+}
+
+export interface SLAPolicy {
+  id: string;
+  name: string;
+  activity_type: string;
+  duration_minutes: number;
+  business_days_only: boolean;
+  pause_on_candidate_wait: boolean;
+  is_active: boolean;
+}
+
+export interface SLATimer {
+  id: string;
+  policy_id: string;
+  entity_type: string;
+  entity_id: string;
+  responsible_stakeholder_id: string | null;
+  status: string;
+  started_at: string;
+  due_at: string;
+  breached_at: string | null;
+}
+
+export interface AccountabilityEntry {
+  id: string;
+  subject_group: string;
+  subject_id: string;
+  incident_key: string;
+  points_delta: number;
+  evidence: Record<string, unknown>;
+  is_reversed: boolean;
+  created_at: string;
+}
+
+export interface NotificationLog {
+  id: string;
+  recipient_type: string;
+  recipient_email: string;
+  template_key: string;
+  subject: string;
+  status: string;
+  attempted_at: string | null;
+  delivered_at: string | null;
+  replied_at: string | null;
+}
+
+export interface IntegrationConfig {
+  id: string;
+  provider: string;
+  name: string;
+  is_active: boolean;
+  has_webhook_secret: boolean;
+  last_synced_at: string | null;
+}
+
+export interface AuditLog {
+  id: string;
+  actor_type: string;
+  actor_id: string | null;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  created_at: string;
+}
+
+export const api = {
+  getOverview: () => request<OverviewReport>("/api/v1/reports/overview"),
+  getRequisitions: () => request<Requisition[]>("/api/v1/requisitions"),
+  getApplications: () => request<Application[]>("/api/v1/applications"),
+  getStakeholders: () => request<Stakeholder[]>("/api/v1/stakeholders"),
+  getSLAPolicies: () => request<SLAPolicy[]>("/api/v1/sla-policies"),
+  createSLAPolicy: (body: Omit<SLAPolicy, "id" | "is_active" | "pause_on_candidate_wait">) =>
+    request<SLAPolicy>("/api/v1/sla-policies", { method: "POST", body: JSON.stringify(body) }),
+  getSLATimers: (statusFilter?: string) =>
+    request<SLATimer[]>(
+      statusFilter ? `/api/v1/sla-timers?status_filter=${statusFilter}` : "/api/v1/sla-timers"
+    ),
+  triggerSweep: () => request("/api/v1/sla-timers/sweep", { method: "POST" }),
+  getAccountabilityEntries: (group?: string) =>
+    request<AccountabilityEntry[]>(
+      group ? `/api/v1/accountability/entries?subject_group=${group}` : "/api/v1/accountability/entries"
+    ),
+  getNotifications: () => request<NotificationLog[]>("/api/v1/notifications"),
+  getIntegrations: () => request<IntegrationConfig[]>("/api/v1/integrations/configs"),
+  getAuditLogs: () => request<AuditLog[]>("/api/v1/audit-logs?limit=50"),
+};
