@@ -19,6 +19,8 @@ class IntegrationProvider(str, enum.Enum):
     """Supported external integration providers."""
 
     GREENHOUSE = "greenhouse"
+    ZOHO_RECRUIT = "zoho_recruit"
+    WORKDAY = "workday"
     GOOGLE_CALENDAR = "google_calendar"
     MICROSOFT_OUTLOOK = "microsoft_outlook"
 

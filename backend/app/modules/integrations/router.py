@@ -17,6 +17,8 @@ from app.modules.integrations.connectors.base import BaseConnector
 from app.modules.integrations.connectors.google_calendar import GoogleCalendarConnector
 from app.modules.integrations.connectors.greenhouse import GreenhouseConnector
 from app.modules.integrations.connectors.microsoft_outlook import MicrosoftOutlookConnector
+from app.modules.integrations.connectors.workday import WorkdayConnector
+from app.modules.integrations.connectors.zoho_recruit import ZohoRecruitConnector
 from app.modules.integrations.models import IntegrationConfig, IntegrationProvider
 from app.modules.integrations.schemas import (
     IntegrationConfigCreate,
@@ -27,6 +29,8 @@ from app.modules.integrations.schemas import (
 
 CONNECTORS: dict[IntegrationProvider, BaseConnector] = {
     IntegrationProvider.GREENHOUSE: GreenhouseConnector(),
+    IntegrationProvider.ZOHO_RECRUIT: ZohoRecruitConnector(),
+    IntegrationProvider.WORKDAY: WorkdayConnector(),
     IntegrationProvider.GOOGLE_CALENDAR: GoogleCalendarConnector(),
     IntegrationProvider.MICROSOFT_OUTLOOK: MicrosoftOutlookConnector(),
 }
