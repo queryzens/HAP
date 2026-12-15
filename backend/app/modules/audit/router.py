@@ -7,13 +7,27 @@ from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.security import require_roles
 from app.modules.audit.models import AuditLog
 from app.modules.audit.schemas import AuditLogRead
+from app.modules.identity.models import StakeholderRole
 
 router = APIRouter(prefix="/audit-logs", tags=["audit"])
 
 
-@router.get("", response_model=list[AuditLogRead])
+@router.get(
+    "",
+    response_model=list[AuditLogRead],
+    dependencies=[
+        Depends(
+            require_roles(
+                StakeholderRole.ADMIN,
+                StakeholderRole.RECRUITER,
+                StakeholderRole.HIRING_MANAGER,
+            )
+        )
+    ],
+)
 def list_audit_logs(
     entity_type: str | None = None,
     entity_id: uuid.UUID | None = None,

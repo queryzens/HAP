@@ -10,7 +10,9 @@ import {
   SLAPolicy,
   SLATimer,
   Stakeholder,
+  UnauthorizedError,
   api,
+  setStoredToken,
 } from "./api";
 
 type SectionId =
@@ -41,6 +43,9 @@ const NAV_ITEMS: { id: SectionId; label: string }[] = [
 export function App() {
   const [section, setSection] = useState<SectionId>("overview");
   const [error, setError] = useState<string | null>(null);
+  const [authRequired, setAuthRequired] = useState(false);
+  const [loginEmail, setLoginEmail] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
 
   const [overview, setOverview] = useState<OverviewReport | null>(null);
   const [requisitions, setRequisitions] = useState<Requisition[]>([]);
@@ -86,10 +91,33 @@ export function App() {
       setNotifications(notifs);
       setIntegrations(ints);
       setAuditLogs(audits);
+      setAuthRequired(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load dashboard data");
+      if (err instanceof UnauthorizedError) {
+        setAuthRequired(true);
+      } else {
+        setError(err instanceof Error ? err.message : "Failed to load dashboard data");
+      }
     }
   }, []);
+
+  async function handleLogin(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      const res = await api.login(loginEmail, loginPassword);
+      setStoredToken(res.access_token);
+      setAuthRequired(false);
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Login failed");
+    }
+  }
+
+  function handleLogout() {
+    setStoredToken(null);
+    setAuthRequired(true);
+  }
 
   useEffect(() => {
     void loadData();
@@ -123,6 +151,34 @@ export function App() {
 
   const breachedTimers = slaTimers.filter((t) => t.status === "breached");
 
+  if (authRequired) {
+    return (
+      <div style={{ maxWidth: 380, margin: "80px auto", padding: 24 }} className="card">
+        <h2 style={{ marginTop: 0 }}>HAP Sign In</h2>
+        {error && <div className="error-banner">{error}</div>}
+        <form onSubmit={(e) => void handleLogin(e)} style={{ display: "grid", gap: 12 }}>
+          <input
+            type="email"
+            placeholder="Email"
+            value={loginEmail}
+            onChange={(e) => setLoginEmail(e.target.value)}
+            required
+          />
+          <input
+            type="password"
+            placeholder="Password"
+            value={loginPassword}
+            onChange={(e) => setLoginPassword(e.target.value)}
+            required
+          />
+          <button type="submit" className="btn">
+            Sign In
+          </button>
+        </form>
+      </div>
+    );
+  }
+
   return (
     <div className="layout">
       <aside className="sidebar">
@@ -140,6 +196,14 @@ export function App() {
             {item.label}
           </button>
         ))}
+        <button
+          type="button"
+          className="nav-btn"
+          style={{ marginTop: "auto" }}
+          onClick={handleLogout}
+        >
+          Sign Out
+        </button>
       </aside>
 
       <main className="main">

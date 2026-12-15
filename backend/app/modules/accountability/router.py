@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.exceptions import ConflictError, NotFoundError
+from app.core.security import require_roles
 from app.modules.accountability.models import (
     AccountabilityAppeal,
     AccountabilityEntry,
@@ -32,11 +33,17 @@ from app.modules.accountability.service import (
 )
 from app.modules.audit.models import AuditActorType
 from app.modules.audit.service import record_action
+from app.modules.identity.models import StakeholderRole
 
 router = APIRouter(prefix="/accountability", tags=["accountability"])
 
 
-@router.post("/rules", response_model=ScoringRuleRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/rules",
+    response_model=ScoringRuleRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles(StakeholderRole.ADMIN))],
+)
 def create_scoring_rule(payload: ScoringRuleCreate, db: Session = Depends(get_db)) -> ScoringRule:
     existing = db.execute(
         select(ScoringRule).where(ScoringRule.name == payload.name)
@@ -77,7 +84,11 @@ def list_scoring_rules(
     return list(db.execute(stmt).scalars().all())
 
 
-@router.patch("/rules/{rule_id}", response_model=ScoringRuleRead)
+@router.patch(
+    "/rules/{rule_id}",
+    response_model=ScoringRuleRead,
+    dependencies=[Depends(require_roles(StakeholderRole.ADMIN))],
+)
 def update_scoring_rule(
     rule_id: uuid.UUID,
     payload: ScoringRuleUpdate,
@@ -145,7 +156,11 @@ def list_appeals(
     return list(db.execute(stmt).scalars().all())
 
 
-@router.post("/appeals/{appeal_id}/resolve", response_model=AppealRead)
+@router.post(
+    "/appeals/{appeal_id}/resolve",
+    response_model=AppealRead,
+    dependencies=[Depends(require_roles(StakeholderRole.ADMIN))],
+)
 def resolve_accountability_appeal(
     appeal_id: uuid.UUID,
     payload: AppealResolve,

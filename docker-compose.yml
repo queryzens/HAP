@@ -35,6 +35,8 @@ services:
       DB_PORT: 5432
       DB_NAME: ${DB_NAME:-HAP_DEV}
       REDIS_URL: redis://redis:6379/0
+      AUTH_REQUIRED: ${AUTH_REQUIRED:-true}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-change-this-to-a-long-random-secret-in-production}
       HAP_API_KEY: ${HAP_API_KEY:-}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}

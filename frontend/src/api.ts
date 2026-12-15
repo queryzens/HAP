@@ -1,10 +1,43 @@
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
+const TOKEN_KEY = "hap_access_token";
+let memoryToken: string | null = null;
+
+export function getStoredToken(): string | null {
+  try {
+    return globalThis.localStorage?.getItem(TOKEN_KEY) ?? memoryToken;
+  } catch {
+    return memoryToken;
+  }
+}
+
+export function setStoredToken(token: string | null): void {
+  memoryToken = token;
+  try {
+    if (token) {
+      globalThis.localStorage?.setItem(TOKEN_KEY, token);
+    } else {
+      globalThis.localStorage?.removeItem(TOKEN_KEY);
+    }
+  } catch {
+    // Ignore storage errors in restricted environments
+  }
+}
+
+export class UnauthorizedError extends Error {}
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const token = getStoredToken();
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
   const res = await fetch(`${API_BASE}${path}`, {
-    headers: { "Content-Type": "application/json", ...(options?.headers ?? {}) },
     ...options,
+    headers: { ...headers, ...(options?.headers as Record<string, string> | undefined) },
   });
+  if (res.status === 401) {
+    throw new UnauthorizedError("Authentication required");
+  }
   if (!res.ok) {
     const text = await res.text();
     throw new Error(text || `Request failed (${res.status})`);
@@ -123,6 +156,16 @@ export interface AuditLog {
 }
 
 export const api = {
+  login: (email: string, password: string) =>
+    request<{ access_token: string; stakeholder: Stakeholder }>("/api/v1/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    }),
+  bootstrapAdmin: (email: string, full_name: string, password: string) =>
+    request<{ access_token: string; stakeholder: Stakeholder }>("/api/v1/auth/bootstrap", {
+      method: "POST",
+      body: JSON.stringify({ email, full_name, password }),
+    }),
   getOverview: () => request<OverviewReport>("/api/v1/reports/overview"),
   getRequisitions: () => request<Requisition[]>("/api/v1/requisitions"),
   getApplications: () => request<Application[]>("/api/v1/applications"),
