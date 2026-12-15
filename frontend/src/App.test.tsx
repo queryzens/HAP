@@ -47,4 +47,41 @@ describe("HAP Dashboard App", () => {
     render(<App />);
     expect(await screen.findByText("HAP Sign In")).toBeInTheDocument();
   });
+
+  it("navigates to Integrations and SLA Policies tabs", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (url.includes("/reports/overview")) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                active_requisitions: 0,
+                active_applications: 0,
+                active_sla_timers: 0,
+                breached_sla_timers: 0,
+                completed_sla_timers: 0,
+                sla_compliance_rate: 100,
+                notifications_attempted: 0,
+                notifications_delivered: 0,
+                notifications_replied: 0,
+                pending_appeals: 0,
+                requisition_bottlenecks: [],
+              }),
+              { status: 200 }
+            )
+          );
+        }
+        return Promise.resolve(new Response(JSON.stringify([]), { status: 200 }));
+      })
+    );
+
+    const { fireEvent } = await import("@testing-library/react");
+    render(<App />);
+    fireEvent.click(screen.getByText("8. Integrations"));
+    expect(await screen.findByText("Add Integration")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("9. SLA Policies"));
+    expect(await screen.findByText("Company & Regional Holidays")).toBeInTheDocument();
+  });
 });
