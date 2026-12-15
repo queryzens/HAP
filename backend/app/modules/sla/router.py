@@ -9,8 +9,10 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.exceptions import ConflictError, NotFoundError
+from app.core.security import require_roles
 from app.modules.audit.models import AuditActorType
 from app.modules.audit.service import record_action
+from app.modules.identity.models import StakeholderRole
 from app.modules.notifications.schemas import SweepResult
 from app.modules.sla.models import SLAPolicy, SLATimer, SLATimerStatus
 from app.modules.sla.schemas import SLAPolicyCreate, SLAPolicyRead, SLAPolicyUpdate, SLATimerRead
@@ -19,7 +21,12 @@ from app.modules.sla.service import pause_timer, resume_timer, sweep_sla_timers
 router = APIRouter(tags=["sla"])
 
 
-@router.post("/sla-policies", response_model=SLAPolicyRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/sla-policies",
+    response_model=SLAPolicyRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles(StakeholderRole.ADMIN))],
+)
 def create_sla_policy(payload: SLAPolicyCreate, db: Session = Depends(get_db)) -> SLAPolicy:
     """Create a new SLA policy."""
     existing = db.execute(
@@ -54,7 +61,11 @@ def list_sla_policies(db: Session = Depends(get_db)) -> list[SLAPolicy]:
     return list(db.execute(select(SLAPolicy).order_by(SLAPolicy.name)).scalars().all())
 
 
-@router.patch("/sla-policies/{policy_id}", response_model=SLAPolicyRead)
+@router.patch(
+    "/sla-policies/{policy_id}",
+    response_model=SLAPolicyRead,
+    dependencies=[Depends(require_roles(StakeholderRole.ADMIN))],
+)
 def update_sla_policy(
     policy_id: uuid.UUID,
     payload: SLAPolicyUpdate,

@@ -33,10 +33,12 @@ class Settings(BaseSettings):
     # Optional explicit override (useful for tests or managed Postgres URLs)
     database_url_override: str | None = None
 
-    # Simple API key for Phase 1 service-to-service / admin access.
-    # Leave unset in local development to allow unauthenticated local testing,
-    # or set HAP_API_KEY in production/CI to enforce X-API-Key header.
+    # Authentication & RBAC
+    auth_required: bool = True
     hap_api_key: str | None = None
+    jwt_secret_key: str = "dev-insecure-change-me-in-production"
+    jwt_algorithm: str = "HS256"
+    jwt_expire_minutes: int = 1440
 
     # Phase 3: Background workers (Redis/Celery) & Email (SMTP)
     redis_url: str = "redis://localhost:6379/0"

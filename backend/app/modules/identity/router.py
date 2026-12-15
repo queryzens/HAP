@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.exceptions import ConflictError
+from app.core.security import hash_password, require_roles
 from app.modules.audit.models import AuditActorType
 from app.modules.audit.service import record_action
 from app.modules.identity.models import Stakeholder, StakeholderRole
@@ -14,19 +15,27 @@ from app.modules.identity.schemas import StakeholderCreate, StakeholderRead
 router = APIRouter(prefix="/stakeholders", tags=["identity"])
 
 
-@router.post("", response_model=StakeholderRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=StakeholderRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles(StakeholderRole.ADMIN))],
+)
 def create_stakeholder(
     payload: StakeholderCreate,
     db: Session = Depends(get_db),
 ) -> Stakeholder:
-    """Register a new internal stakeholder."""
+    """Register a new internal stakeholder (admin only)."""
     existing = db.execute(
         select(Stakeholder).where(Stakeholder.email == payload.email)
     ).scalar_one_or_none()
     if existing:
         raise ConflictError(f"Stakeholder with email '{payload.email}' already exists.")
 
-    stakeholder = Stakeholder(**payload.model_dump())
+    data = payload.model_dump(exclude={"password"})
+    if payload.password:
+        data["password_hash"] = hash_password(payload.password)
+    stakeholder = Stakeholder(**data)
     db.add(stakeholder)
     db.flush()
 

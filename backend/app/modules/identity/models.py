@@ -35,6 +35,7 @@ class Stakeholder(Base):
         nullable=False,
     )
     timezone: Mapped[str] = mapped_column(String(64), default="UTC", nullable=False)
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False

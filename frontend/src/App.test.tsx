@@ -37,4 +37,14 @@ describe("HAP Dashboard App", () => {
     expect(screen.getByText("10. Audit Logs")).toBeInTheDocument();
     expect(await screen.findByText("80%")).toBeInTheDocument();
   });
+
+  it("shows sign-in form when API returns 401", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(new Response("Unauthorized", { status: 401 })))
+    );
+
+    render(<App />);
+    expect(await screen.findByText("HAP Sign In")).toBeInTheDocument();
+  });
 });

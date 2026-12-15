@@ -16,6 +16,25 @@ class StakeholderCreate(BaseModel):
     full_name: str = Field(..., min_length=1, max_length=255)
     role: StakeholderRole
     timezone: str = Field(default="UTC", max_length=64)
+    password: str | None = Field(default=None, min_length=8, max_length=128)
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(..., max_length=320)
+    password: str = Field(..., min_length=1, max_length=128)
+
+
+class BootstrapAdminRequest(BaseModel):
+    email: str = Field(..., max_length=320)
+    full_name: str = Field(..., min_length=1, max_length=255)
+    password: str = Field(..., min_length=8, max_length=128)
+    timezone: str = Field(default="UTC", max_length=64)
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    stakeholder: "StakeholderRead"
 
 
 class StakeholderRead(BaseModel):

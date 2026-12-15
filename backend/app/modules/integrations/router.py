@@ -10,9 +10,11 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.exceptions import ConflictError, NotFoundError
+from app.core.security import require_roles
 from app.modules.audit.models import AuditActorType
 from app.modules.audit.service import record_action
 from app.modules.events.service import ingest_event
+from app.modules.identity.models import StakeholderRole
 from app.modules.integrations.connectors.base import BaseConnector
 from app.modules.integrations.connectors.google_calendar import GoogleCalendarConnector
 from app.modules.integrations.connectors.greenhouse import GreenhouseConnector
@@ -40,7 +42,10 @@ webhook_router = APIRouter(prefix="/integrations", tags=["integrations-webhooks"
 
 
 @config_router.post(
-    "/configs", response_model=IntegrationConfigRead, status_code=status.HTTP_201_CREATED
+    "/configs",
+    response_model=IntegrationConfigRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles(StakeholderRole.ADMIN))],
 )
 def create_integration_config(
     payload: IntegrationConfigCreate,
@@ -77,7 +82,11 @@ def list_integration_configs(db: Session = Depends(get_db)) -> list[IntegrationC
     return [IntegrationConfigRead.from_orm_safe(row) for row in rows]
 
 
-@config_router.patch("/configs/{config_id}", response_model=IntegrationConfigRead)
+@config_router.patch(
+    "/configs/{config_id}",
+    response_model=IntegrationConfigRead,
+    dependencies=[Depends(require_roles(StakeholderRole.ADMIN))],
+)
 def update_integration_config(
     config_id: uuid.UUID,
     payload: IntegrationConfigUpdate,
