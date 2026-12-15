@@ -9,6 +9,11 @@ from app.core.config import get_settings
 from app.core.database import Base
 
 # Import all models so Base.metadata registers every table.
+from app.modules.accountability.models import (  # noqa: F401
+    AccountabilityAppeal,
+    AccountabilityEntry,
+    ScoringRule,
+)
 from app.modules.audit.models import AuditLog  # noqa: F401
 from app.modules.events.models import IngestedEvent  # noqa: F401
 from app.modules.hiring.models import (  # noqa: F401
