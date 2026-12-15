@@ -20,6 +20,7 @@ htmlcov/
 node_modules/
 frontend/dist/
 frontend/.vite/
+*.tsbuildinfo
 
 # OS & Editors
 .DS_Store
