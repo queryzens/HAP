@@ -1,7 +1,7 @@
 """Pydantic schemas for SLA policies and timers."""
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -53,3 +53,19 @@ class SLATimerRead(BaseModel):
     due_at: datetime
     completed_at: datetime | None
     breached_at: datetime | None
+
+
+class HolidayCreate(BaseModel):
+    holiday_date: date
+    name: str = Field(..., min_length=1, max_length=255)
+    region: str = Field(default="global", max_length=64)
+
+
+class HolidayRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    holiday_date: date
+    name: str
+    region: str
+    created_at: datetime

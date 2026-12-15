@@ -14,8 +14,15 @@ from app.modules.audit.models import AuditActorType
 from app.modules.audit.service import record_action
 from app.modules.identity.models import StakeholderRole
 from app.modules.notifications.schemas import SweepResult
-from app.modules.sla.models import SLAPolicy, SLATimer, SLATimerStatus
-from app.modules.sla.schemas import SLAPolicyCreate, SLAPolicyRead, SLAPolicyUpdate, SLATimerRead
+from app.modules.sla.models import Holiday, SLAPolicy, SLATimer, SLATimerStatus
+from app.modules.sla.schemas import (
+    HolidayCreate,
+    HolidayRead,
+    SLAPolicyCreate,
+    SLAPolicyRead,
+    SLAPolicyUpdate,
+    SLATimerRead,
+)
 from app.modules.sla.service import pause_timer, resume_timer, sweep_sla_timers
 
 router = APIRouter(tags=["sla"])
@@ -138,3 +145,51 @@ def trigger_sla_sweep(
     result = sweep_sla_timers(db, reminder_window_minutes=reminder_window_minutes)
     db.commit()
     return SweepResult(**result)
+
+
+@router.post(
+    "/holidays",
+    response_model=HolidayRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles(StakeholderRole.ADMIN))],
+)
+def create_holiday(payload: HolidayCreate, db: Session = Depends(get_db)) -> Holiday:
+    """Register a company or regional holiday (admin only)."""
+    existing = db.execute(
+        select(Holiday).where(Holiday.holiday_date == payload.holiday_date)
+    ).scalar_one_or_none()
+    if existing:
+        raise ConflictError(f"Holiday on '{payload.holiday_date}' already exists.")
+    holiday = Holiday(**payload.model_dump())
+    db.add(holiday)
+    db.flush()
+    record_action(
+        db,
+        actor_type=AuditActorType.SYSTEM,
+        actor_id=None,
+        action="sla.holiday_created",
+        entity_type="holiday",
+        entity_id=holiday.id,
+        evidence={"holiday_date": holiday.holiday_date.isoformat(), "name": holiday.name},
+    )
+    db.commit()
+    db.refresh(holiday)
+    return holiday
+
+
+@router.get("/holidays", response_model=list[HolidayRead])
+def list_holidays(db: Session = Depends(get_db)) -> list[Holiday]:
+    return list(db.execute(select(Holiday).order_by(Holiday.holiday_date.asc())).scalars().all())
+
+
+@router.delete(
+    "/holidays/{holiday_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_roles(StakeholderRole.ADMIN))],
+)
+def delete_holiday(holiday_id: uuid.UUID, db: Session = Depends(get_db)) -> None:
+    holiday = db.get(Holiday, holiday_id)
+    if not holiday:
+        raise NotFoundError("Holiday not found.")
+    db.delete(holiday)
+    db.commit()
