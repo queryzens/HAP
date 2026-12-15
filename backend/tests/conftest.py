@@ -1,5 +1,6 @@
-"""Pytest fixtures using an isolated in-memory SQLite database."""
+"""Pytest fixtures supporting PostgreSQL (via TEST_DATABASE_URL) or in-memory SQLite."""
 
+import os
 from collections.abc import Generator
 
 import pytest
@@ -15,11 +16,17 @@ from app.main import create_app
 
 @pytest.fixture()
 def db_session() -> Generator[Session, None, None]:
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+    test_db_url = os.getenv("TEST_DATABASE_URL")
+    if test_db_url:
+        engine = create_engine(test_db_url, pool_pre_ping=True)
+    else:
+        engine = create_engine(
+            "sqlite://",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+
+    Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
     TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     session = TestingSessionLocal()
@@ -28,6 +35,7 @@ def db_session() -> Generator[Session, None, None]:
     finally:
         session.close()
         Base.metadata.drop_all(bind=engine)
+        engine.dispose()
 
 
 @pytest.fixture()

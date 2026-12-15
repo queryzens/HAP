@@ -21,6 +21,7 @@ from app.modules.notifications.service import (
     send_notification,
 )
 from app.modules.sla.models import (
+    Holiday,
     SLAActivityType,
     SLAEntityType,
     SLAPolicy,
@@ -95,10 +96,15 @@ def start_timer_for_activity(
     if not policy:
         return None
 
+    holidays: set[date] = set()
+    if policy.business_days_only:
+        holidays = set(db.execute(select(Holiday.holiday_date)).scalars().all())
+
     due_at = calculate_due_at(
         started_at,
         policy.duration_minutes,
         business_days_only=policy.business_days_only,
+        holidays=holidays,
     )
     timer = SLATimer(
         policy_id=policy.id,
