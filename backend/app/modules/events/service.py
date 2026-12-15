@@ -10,6 +10,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import NotFoundError, ValidationError
+from app.modules.accountability.models import IncidentType, SubjectGroup
+from app.modules.accountability.service import record_incident
 from app.modules.audit.models import AuditActorType
 from app.modules.audit.service import record_action
 from app.modules.events.models import EventProcessingStatus, IngestedEvent
@@ -24,7 +26,7 @@ from app.modules.hiring.models import (
     Requisition,
     RequisitionStatus,
 )
-from app.modules.sla.models import SLAActivityType, SLAEntityType
+from app.modules.sla.models import SLAActivityType, SLAEntityType, SLATimer, SLATimerStatus
 from app.modules.sla.service import complete_timers_for_entity, start_timer_for_activity
 
 
@@ -67,6 +69,37 @@ def _get_or_create_interview(db: Session, event: IngestedEvent) -> Interview:
     return interview
 
 
+def _score_completed_sla_timers(
+    db: Session,
+    timers: list[SLATimer],
+    *,
+    subject_group: SubjectGroup,
+    on_time_incident: IncidentType,
+    late_incident: IncidentType,
+    source_event: IngestedEvent,
+) -> None:
+    """Record accountability points when an SLA timer completes on time or breaches."""
+    for timer in timers:
+        if not timer.responsible_stakeholder_id:
+            continue
+        incident = on_time_incident if timer.status == SLATimerStatus.COMPLETED else late_incident
+        record_incident(
+            db,
+            subject_group=subject_group,
+            subject_id=timer.responsible_stakeholder_id,
+            incident_type=incident,
+            incident_key=f"sla_timer:{timer.id}",
+            evidence={
+                "sla_timer_id": str(timer.id),
+                "due_at": timer.due_at.isoformat(),
+                "completed_at": timer.completed_at.isoformat() if timer.completed_at else None,
+                "status": timer.status.value,
+            },
+            source_event_id=source_event.id,
+            sla_timer_id=timer.id,
+        )
+
+
 def _apply_event_projections(db: Session, event: IngestedEvent) -> None:
     """Apply state updates to hiring entities and SLA timers based on canonical event type."""
     etype = CanonicalEventType(event.event_type)
@@ -94,11 +127,19 @@ def _apply_event_projections(db: Session, event: IngestedEvent) -> None:
         if new_stage:
             app_record.current_stage = str(new_stage)
         app_record.last_activity_at = event.occurred_at
-        complete_timers_for_entity(
+        completed_timers = complete_timers_for_entity(
             db,
             entity_type=SLAEntityType.APPLICATION,
             entity_id=app_record.id,
             completed_at=event.occurred_at,
+        )
+        _score_completed_sla_timers(
+            db,
+            completed_timers,
+            subject_group=SubjectGroup.RECRUITER,
+            on_time_incident=IncidentType.STATUS_UPDATE_ON_TIME,
+            late_incident=IncidentType.STATUS_UPDATE_OVERDUE,
+            source_event=event,
         )
         start_timer_for_activity(
             db,
@@ -151,6 +192,7 @@ def _apply_event_projections(db: Session, event: IngestedEvent) -> None:
             raise ValidationError("payload.attendance_status is required.")
         attendance = AttendanceStatus(raw_attendance)
         interview.attendance_status = attendance
+        parent_app = app_record or db.get(Application, interview.application_id)
         if attendance == AttendanceStatus.ATTENDED:
             interview.status = InterviewStatus.COMPLETED
             start_timer_for_activity(
@@ -161,15 +203,49 @@ def _apply_event_projections(db: Session, event: IngestedEvent) -> None:
                 responsible_stakeholder_id=event.actor_stakeholder_id,
                 started_at=event.occurred_at,
             )
+            if parent_app:
+                record_incident(
+                    db,
+                    subject_group=SubjectGroup.CANDIDATE,
+                    subject_id=parent_app.candidate_id,
+                    incident_type=IncidentType.CANDIDATE_ATTENDED_INTERVIEW,
+                    incident_key=f"interview:{interview.id}:attended",
+                    evidence={
+                        "interview_id": str(interview.id),
+                        "attendance_status": attendance.value,
+                    },
+                    source_event_id=event.id,
+                )
+        elif attendance == AttendanceStatus.CANDIDATE_NO_SHOW and parent_app:
+            record_incident(
+                db,
+                subject_group=SubjectGroup.CANDIDATE,
+                subject_id=parent_app.candidate_id,
+                incident_type=IncidentType.CANDIDATE_VERIFIED_NO_SHOW,
+                incident_key=f"interview:{interview.id}:no_show",
+                evidence={
+                    "interview_id": str(interview.id),
+                    "attendance_status": attendance.value,
+                },
+                source_event_id=event.id,
+            )
 
     elif etype == CanonicalEventType.INTERVIEW_FEEDBACK_SUBMITTED:
         interview = _get_or_create_interview(db, event)
         interview.feedback_submitted_at = event.occurred_at
-        complete_timers_for_entity(
+        completed_timers = complete_timers_for_entity(
             db,
             entity_type=SLAEntityType.INTERVIEW,
             entity_id=interview.id,
             completed_at=event.occurred_at,
+        )
+        _score_completed_sla_timers(
+            db,
+            completed_timers,
+            subject_group=SubjectGroup.INTERVIEWER,
+            on_time_incident=IncidentType.INTERVIEW_FEEDBACK_ON_TIME,
+            late_incident=IncidentType.INTERVIEW_FEEDBACK_LATE,
+            source_event=event,
         )
 
     elif etype == CanonicalEventType.HIRING_DECISION_RECORDED:
