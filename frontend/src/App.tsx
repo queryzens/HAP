@@ -27,7 +27,8 @@ type SectionId =
   | "reports"
   | "integrations"
   | "sla_policies"
-  | "audit_logs";
+  | "audit_logs"
+  | "team_access";
 
 const NAV_ITEMS: { id: SectionId; label: string }[] = [
   { id: "overview", label: "1. Overview" },
@@ -40,14 +41,22 @@ const NAV_ITEMS: { id: SectionId; label: string }[] = [
   { id: "integrations", label: "8. Integrations" },
   { id: "sla_policies", label: "9. SLA Policies" },
   { id: "audit_logs", label: "10. Audit Logs" },
+  { id: "team_access", label: "11. Team & Access" },
 ];
 
 export function App() {
   const [section, setSection] = useState<SectionId>("overview");
   const [error, setError] = useState<string | null>(null);
   const [authRequired, setAuthRequired] = useState(false);
+  const [bootstrapMode, setBootstrapMode] = useState(false);
+  const [loginName, setLoginName] = useState("");
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
+
+  const [newUserName, setNewUserName] = useState("");
+  const [newUserEmail, setNewUserEmail] = useState("");
+  const [newUserRole, setNewUserRole] = useState("recruiter");
+  const [newUserPassword, setNewUserPassword] = useState("");
 
   const [overview, setOverview] = useState<OverviewReport | null>(null);
   const [requisitions, setRequisitions] = useState<Requisition[]>([]);
@@ -133,12 +142,52 @@ export function App() {
     e.preventDefault();
     setError(null);
     try {
-      const res = await api.login(loginEmail, loginPassword);
+      const res = bootstrapMode
+        ? await api.bootstrapAdmin(loginEmail, loginName, loginPassword)
+        : await api.login(loginEmail, loginPassword);
       setStoredToken(res.access_token);
       setAuthRequired(false);
+      setBootstrapMode(false);
       await loadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Login failed");
+      setError(err instanceof Error ? err.message : "Authentication failed");
+    }
+  }
+
+  async function handleCreateUser(e: FormEvent) {
+    e.preventDefault();
+    if (!newUserName.trim() || !newUserEmail.trim()) return;
+    try {
+      await api.createStakeholder({
+        full_name: newUserName.trim(),
+        email: newUserEmail.trim(),
+        role: newUserRole,
+        password: newUserPassword.trim() || undefined,
+      });
+      setNewUserName("");
+      setNewUserEmail("");
+      setNewUserPassword("");
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to create user");
+    }
+  }
+
+  async function handleToggleUserActive(s: Stakeholder) {
+    try {
+      await api.updateStakeholder(s.id, { is_active: !s.is_active });
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update user");
+    }
+  }
+
+  async function handleChangeUserRole(s: Stakeholder, role: string) {
+    try {
+      await api.updateStakeholder(s.id, { role });
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update role");
     }
   }
 
@@ -243,9 +292,20 @@ export function App() {
   if (authRequired) {
     return (
       <div style={{ maxWidth: 380, margin: "80px auto", padding: 24 }} className="card">
-        <h2 style={{ marginTop: 0 }}>HAP Sign In</h2>
+        <h2 style={{ marginTop: 0 }}>
+          {bootstrapMode ? "HAP Initial Admin Setup" : "HAP Sign In"}
+        </h2>
         {error && <div className="error-banner">{error}</div>}
         <form onSubmit={(e) => void handleLogin(e)} style={{ display: "grid", gap: 12 }}>
+          {bootstrapMode && (
+            <input
+              type="text"
+              placeholder="Full Name"
+              value={loginName}
+              onChange={(e) => setLoginName(e.target.value)}
+              required
+            />
+          )}
           <input
             type="email"
             placeholder="Email"
@@ -255,15 +315,35 @@ export function App() {
           />
           <input
             type="password"
-            placeholder="Password"
+            placeholder="Password (min 8 chars)"
             value={loginPassword}
             onChange={(e) => setLoginPassword(e.target.value)}
             required
           />
           <button type="submit" className="btn">
-            Sign In
+            {bootstrapMode ? "Create Admin & Sign In" : "Sign In"}
           </button>
         </form>
+        <button
+          type="button"
+          onClick={() => {
+            setBootstrapMode(!bootstrapMode);
+            setError(null);
+          }}
+          style={{
+            marginTop: 12,
+            background: "transparent",
+            border: "none",
+            color: "#2563eb",
+            cursor: "pointer",
+            padding: 0,
+            fontSize: "0.85rem",
+          }}
+        >
+          {bootstrapMode
+            ? "Already have an account? Sign In"
+            : "First-time setup? Create initial Admin"}
+        </button>
       </div>
     );
   }
@@ -788,13 +868,100 @@ export function App() {
                   <td>{log.entity_id.slice(0, 8)}</td>
                 </tr>
               ))}
-              {auditLogs.length === 0 && (
+                {auditLogs.length === 0 && (
+                  <tr>
+                    <td colSpan={5}>No audit logs recorded yet.</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          )}
+
+        {section === "team_access" && (
+          <>
+            <form className="form-row" onSubmit={(e) => void handleCreateUser(e)}>
+              <input
+                type="text"
+                placeholder="Full name"
+                value={newUserName}
+                onChange={(e) => setNewUserName(e.target.value)}
+                required
+              />
+              <input
+                type="email"
+                placeholder="Email"
+                value={newUserEmail}
+                onChange={(e) => setNewUserEmail(e.target.value)}
+                required
+              />
+              <select value={newUserRole} onChange={(e) => setNewUserRole(e.target.value)}>
+                <option value="recruiter">Recruiter</option>
+                <option value="interviewer">Interviewer</option>
+                <option value="hiring_manager">Hiring Manager</option>
+                <option value="admin">Admin</option>
+              </select>
+              <input
+                type="password"
+                placeholder="Password (min 8 chars)"
+                minLength={8}
+                value={newUserPassword}
+                onChange={(e) => setNewUserPassword(e.target.value)}
+              />
+              <button type="submit" className="btn">
+                Create User
+              </button>
+            </form>
+            <table>
+              <thead>
                 <tr>
-                  <td colSpan={5}>No audit logs recorded yet.</td>
+                  <th>Name</th>
+                  <th>Email</th>
+                  <th>Role</th>
+                  <th>Status</th>
+                  <th>Access Control</th>
                 </tr>
-              )}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {stakeholders.map((s) => (
+                  <tr key={s.id}>
+                    <td>{s.full_name}</td>
+                    <td>{s.email}</td>
+                    <td>
+                      <select
+                        value={s.role}
+                        onChange={(e) => void handleChangeUserRole(s, e.target.value)}
+                      >
+                        <option value="recruiter">recruiter</option>
+                        <option value="interviewer">interviewer</option>
+                        <option value="hiring_manager">hiring_manager</option>
+                        <option value="admin">admin</option>
+                      </select>
+                    </td>
+                    <td>
+                      <span className={`badge ${s.is_active ? "ok" : "danger"}`}>
+                        {s.is_active ? "Active" : "Disabled"}
+                      </span>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn"
+                        style={s.is_active ? { background: "#dc2626" } : undefined}
+                        onClick={() => void handleToggleUserActive(s)}
+                      >
+                        {s.is_active ? "Disable" : "Enable"}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {stakeholders.length === 0 && (
+                  <tr>
+                    <td colSpan={5}>No team members created yet.</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </>
         )}
       </main>
     </div>

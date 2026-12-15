@@ -19,6 +19,16 @@ class StakeholderCreate(BaseModel):
     password: str | None = Field(default=None, min_length=8, max_length=128)
 
 
+class StakeholderUpdate(BaseModel):
+    """Payload to update a stakeholder's role, active status, or password."""
+
+    full_name: str | None = Field(default=None, min_length=1, max_length=255)
+    role: StakeholderRole | None = None
+    timezone: str | None = Field(default=None, max_length=64)
+    is_active: bool | None = None
+    password: str | None = Field(default=None, min_length=8, max_length=128)
+
+
 class LoginRequest(BaseModel):
     email: str = Field(..., max_length=320)
     password: str = Field(..., min_length=1, max_length=128)

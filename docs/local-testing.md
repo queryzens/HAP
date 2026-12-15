@@ -49,6 +49,15 @@ npm run dev
 ```
 - **Dashboard UI**: http://localhost:5173
 
+### Create Your First Admin Account (Required to Sign In)
+Because `AUTH_REQUIRED=true` by default, the Dashboard will ask you to sign in. Run this once to create the initial admin user:
+```bash
+curl -X POST http://127.0.0.1:8000/api/v1/auth/bootstrap \
+  -H "Content-Type: application/json" \
+  -d '{"email":"admin@hap.local","full_name":"HAP Admin","password":"AdminPassword123!"}'
+```
+Then sign in at **http://localhost:5173** using `admin@hap.local` / `AdminPassword123!`. *(Only allowed when zero admin accounts exist.)*
+
 ---
 
 ## 3. End-to-End Testing with Postman (Recommended)

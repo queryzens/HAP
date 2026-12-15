@@ -190,6 +190,21 @@ export const api = {
   getRequisitions: () => request<Requisition[]>("/api/v1/requisitions"),
   getApplications: () => request<Application[]>("/api/v1/applications"),
   getStakeholders: () => request<Stakeholder[]>("/api/v1/stakeholders"),
+  createStakeholder: (body: {
+    email: string;
+    full_name: string;
+    role: string;
+    password?: string;
+  }) =>
+    request<Stakeholder>("/api/v1/stakeholders", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  updateStakeholder: (id: string, body: { role?: string; is_active?: boolean }) =>
+    request<Stakeholder>(`/api/v1/stakeholders/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
   getSLAPolicies: () => request<SLAPolicy[]>("/api/v1/sla-policies"),
   createSLAPolicy: (body: Omit<SLAPolicy, "id" | "is_active" | "pause_on_candidate_wait">) =>
     request<SLAPolicy>("/api/v1/sla-policies", { method: "POST", body: JSON.stringify(body) }),
