@@ -81,7 +81,7 @@ def test_bootstrap_login_and_rbac_enforcement(unauth_client: TestClient) -> None
     )
     assert unauth_client.get("/api/v1/audit-logs", headers=int_headers).status_code == 403
 
-    # 6. Admin succeeds on the same endpoints
+    # 6. Admin succeeds on the same endpoints and can update user access
     assert (
         unauth_client.post(
             "/api/v1/sla-policies",
@@ -95,3 +95,14 @@ def test_bootstrap_login_and_rbac_enforcement(unauth_client: TestClient) -> None
         == 201
     )
     assert unauth_client.get("/api/v1/audit-logs", headers=admin_headers).status_code == 200
+
+    # Admin deactivates interviewer -> interviewer's token is rejected (401)
+    user_id = created.json()["id"]
+    deact = unauth_client.patch(
+        f"/api/v1/stakeholders/{user_id}",
+        headers=admin_headers,
+        json={"is_active": False},
+    )
+    assert deact.status_code == 200
+    assert deact.json()["is_active"] is False
+    assert unauth_client.get("/api/v1/auth/me", headers=int_headers).status_code == 401

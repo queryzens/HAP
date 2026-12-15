@@ -61,9 +61,10 @@ We are **not** building another ATS. HAP is an accountability layer that integra
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md) for guidelines.
 
-## Local Development & Testing
+## Local Development & Production Deployment
 
-For full step-by-step instructions (PostgreSQL setup, backend & frontend startup, **Postman** OpenAPI import & end-to-end walkthrough, ATS webhook testing, and automated test suites), see **[docs/local-testing.md](docs/local-testing.md)**.
+- **Local Setup & Postman Testing**: See **[docs/local-testing.md](docs/local-testing.md)**.
+- **Production Deployment**: See **[docs/deployment.md](docs/deployment.md)**.
 
 ---
 

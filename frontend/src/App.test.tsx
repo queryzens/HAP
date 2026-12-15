@@ -83,5 +83,8 @@ describe("HAP Dashboard App", () => {
 
     fireEvent.click(screen.getByText("9. SLA Policies"));
     expect(await screen.findByText("Company & Regional Holidays")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("11. Team & Access"));
+    expect(await screen.findByText("Create User")).toBeInTheDocument();
   });
 });
