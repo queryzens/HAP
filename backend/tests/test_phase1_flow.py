@@ -8,6 +8,10 @@ from app.modules.sla.service import calculate_due_at
 
 
 def test_health_endpoint(client: TestClient) -> None:
+    root_resp = client.get("/")
+    assert root_resp.status_code == 200
+    assert root_resp.json()["docs"] == "/docs"
+
     resp = client.get("/health")
     assert resp.status_code == 200
     assert resp.json() == {"status": "ok"}

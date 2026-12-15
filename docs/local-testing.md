@@ -59,7 +59,17 @@ npm run dev
 3. Set the collection base URL variable to `http://127.0.0.1:8000`.
 
 ### Execute Requests in Order
-All `POST` requests use `Content-Type: application/json`.
+All `POST` requests use `Content-Type: application/json`. Because `AUTH_REQUIRED=true` by default, bootstrap your initial admin user first and use the returned `access_token` as `Authorization: Bearer <TOKEN>` (or set `AUTH_REQUIRED=false` in `.env` for unauthenticated local testing).
+
+0. **Bootstrap Initial Admin** — `POST /api/v1/auth/bootstrap` *(only needed once; save `access_token`)*:
+   ```json
+   {
+     "email": "admin@hap.local",
+     "full_name": "HAP Admin",
+     "password": "AdminPassword123!"
+   }
+   ```
+   *(For subsequent sessions, call `POST /api/v1/auth/login` with `email` and `password`.)*
 
 1. **Check Readiness** — `GET /ready` → expects `{"status": "ready"}`.
 2. **Create SLA Policy** — `POST /api/v1/sla-policies`:
