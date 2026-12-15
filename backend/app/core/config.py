@@ -38,6 +38,15 @@ class Settings(BaseSettings):
     # or set HAP_API_KEY in production/CI to enforce X-API-Key header.
     hap_api_key: str | None = None
 
+    # Phase 3: Background workers (Redis/Celery) & Email (SMTP)
+    redis_url: str = "redis://localhost:6379/0"
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_user: str | None = None
+    smtp_password: str | None = None
+    smtp_from_email: str = "noreply@hap.local"
+    smtp_use_tls: bool = True
+
     @property
     def database_url(self) -> str:
         """Build the SQLAlchemy PostgreSQL connection URL."""

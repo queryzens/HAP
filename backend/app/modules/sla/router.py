@@ -11,9 +11,10 @@ from app.core.database import get_db
 from app.core.exceptions import ConflictError, NotFoundError
 from app.modules.audit.models import AuditActorType
 from app.modules.audit.service import record_action
+from app.modules.notifications.schemas import SweepResult
 from app.modules.sla.models import SLAPolicy, SLATimer, SLATimerStatus
 from app.modules.sla.schemas import SLAPolicyCreate, SLAPolicyRead, SLAPolicyUpdate, SLATimerRead
-from app.modules.sla.service import pause_timer, resume_timer
+from app.modules.sla.service import pause_timer, resume_timer, sweep_sla_timers
 
 router = APIRouter(tags=["sla"])
 
@@ -115,3 +116,14 @@ def resume_sla_timer(timer_id: uuid.UUID, db: Session = Depends(get_db)) -> SLAT
     db.commit()
     db.refresh(timer)
     return timer
+
+
+@router.post("/sla-timers/sweep", response_model=SweepResult)
+def trigger_sla_sweep(
+    reminder_window_minutes: int = 240,
+    db: Session = Depends(get_db),
+) -> SweepResult:
+    """Synchronously sweep overdue SLA breaches and upcoming reminders."""
+    result = sweep_sla_timers(db, reminder_window_minutes=reminder_window_minutes)
+    db.commit()
+    return SweepResult(**result)

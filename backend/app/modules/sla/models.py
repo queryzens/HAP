@@ -93,5 +93,8 @@ class SLATimer(Base):
     paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     accumulated_pause_seconds: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True, nullable=False)
+    reminder_sent_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     breached_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
