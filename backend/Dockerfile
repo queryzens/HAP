@@ -11,7 +11,12 @@ COPY alembic ./alembic
 COPY app ./app
 
 RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir .
+    pip install --no-cache-dir . && \
+    addgroup --system hap && \
+    adduser --system --ingroup hap hapuser && \
+    chown -R hapuser:hap /app
+
+USER hapuser
 
 EXPOSE 8000
 

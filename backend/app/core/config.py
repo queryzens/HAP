@@ -33,6 +33,12 @@ class Settings(BaseSettings):
     # Optional explicit override (useful for tests or managed Postgres URLs)
     database_url_override: str | None = None
 
+    # Security & Operational Settings
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000"
+    rate_limit_enabled: bool = True
+    rate_limit_requests: int = 60
+    rate_limit_window_seconds: int = 60
+
     # Authentication & RBAC
     auth_required: bool = True
     hap_api_key: str | None = None
